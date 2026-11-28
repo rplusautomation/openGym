@@ -7,6 +7,14 @@ import { useNavigate } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
 import { primeBell, ringBell } from '../lib/bell.js'
+import { api } from '../lib/api.js'
+import { deviceId } from '../lib/push.js'
+
+// The end of each step also goes to whatever announces a rest end with the page not looking (inside
+// NOOP: strap buzz and lock-screen notification; in a browser: the server push). A locked phone
+// still hears the step end; the next step starts once the page runs again.
+const book = sec => api('/api/push/rest-timer', { method: 'POST', body: JSON.stringify({ seconds: Math.max(1, Math.round(sec)), deviceId: deviceId() }) }).catch(() => {})
+const unbook = () => api('/api/push/rest-timer/cancel', { method: 'POST', body: JSON.stringify({ deviceId: deviceId() }) }).catch(() => {})
 
 const STEPS = [
   { name: 'Get ready', s: 5, desc: '准备' },
@@ -21,11 +29,11 @@ const STEPS = [
   { name: 'Waden links', s: 60, desc: '左小腿' },
   { name: 'Break', s: 5, desc: '过渡休息' },
   { name: 'Schritt rechts', s: 60, desc: '向右迈步' },
-  { name: 'Break', s: 5, desc: '过渡休息' },
+  { name: 'Break', s: 15, desc: '过渡休息' },
   { name: 'Schritt links', s: 60, desc: '向左迈步' },
-  { name: 'Break', s: 5, desc: '过渡休息' },
+  { name: 'Break', s: 15, desc: '过渡休息' },
   { name: 'Knee rechts', s: 60, desc: '右膝' },
-  { name: 'Break', s: 5, desc: '过渡休息' },
+  { name: 'Break', s: 15, desc: '过渡休息' },
   { name: 'Knee links', s: 60, desc: '左膝' },
   { name: 'Hinsetzen', s: 5, desc: '坐下' },
   { name: 'Beide Füße', s: 60, desc: '双脚' },
@@ -40,9 +48,7 @@ const STEPS = [
   { name: 'Break', s: 5, desc: '过渡休息' },
   { name: 'Stehen rechts', s: 60, desc: '右侧站立' },
   { name: 'Break', s: 5, desc: '过渡休息' },
-  { name: 'Stehen links', s: 60, desc: '左侧站立' },
-  { name: 'Break', s: 5, desc: '过渡休息' },
-  { name: 'Prone Y-T-W', s: 60, desc: '俯卧,手臂依次摆成Y、T、W,每个姿势夹紧肩胛骨' }
+  { name: 'Stehen links', s: 60, desc: '左侧站立' }
 ]
 const TOTAL = STEPS.reduce((n, x) => n + x.s, 0)
 
@@ -80,13 +86,14 @@ export default function Stretch() {
     if (i >= STEPS.length) { setIdx(null); setDone(true); speak('Fertig'); return }
     setIdx(i); setPaused(null); ticked.current = null
     setEnd(Date.now() + STEPS[i].s * 1000)
+    book(STEPS[i].s)
     speak(STEPS[i].name)
   }
   // iOS mutes Web Audio on the ring/silent switch unless the page asks for 'playback' (iOS 17+).
   // The routine is useless without its bell, so it asks for the whole session.
   const playback = () => { try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch { /* older iOS */ } }
   const start = () => { primeBell(); playback(); audio(); setDone(false); go(0) }
-  const stop = () => { setIdx(null); setPaused(null); window.speechSynthesis?.cancel() }
+  const stop = () => { setIdx(null); setPaused(null); unbook(); window.speechSynthesis?.cancel() }
 
   // tick: countdown voice in the last three seconds, bell and advance at zero
   useEffect(() => {
@@ -119,8 +126,8 @@ export default function Stretch() {
   }, [idx])
   useEffect(() => () => { try { wake.current && wake.current.release() } catch { /* gone */ } }, [])
 
-  const pause = () => { setPaused(Math.max(0, end - Date.now())); window.speechSynthesis?.cancel() }
-  const resume = () => { primeBell(); playback(); audio(); setEnd(Date.now() + paused); setPaused(null) }
+  const pause = () => { setPaused(Math.max(0, end - Date.now())); unbook(); window.speechSynthesis?.cancel() }
+  const resume = () => { primeBell(); playback(); audio(); setEnd(Date.now() + paused); book(paused / 1000); setPaused(null) }
 
   const step = idx != null ? STEPS[idx] : null
   const left = step ? Math.max(0, Math.ceil((paused != null ? paused : end - now) / 1000)) : 0
