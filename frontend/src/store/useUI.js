@@ -269,6 +269,10 @@ export const useUI = create((set, get) => ({
     workDone = onDone
     pageHiddenAt = document.hidden ? Date.now() : null   // see startRest: a stale hide is not a catch-up
     set({ work: { left: total, total, endsAt, label, overtime: useStore.getState().S.timedSetOvertime === true } })
+    // R+ fork: a hold's end also goes to whatever announces a rest end with the app not looking (inside
+    // NOOP: the strap buzz and the lock-screen notification). Withdrawn only when the hold is cut short;
+    // at its natural end the page's own tick may run a moment early and must not cancel the buzz.
+    if (!MOBILE) pushRestTimer(total)
     workTick = () => {
       const wk = get().work
       if (!wk) return
@@ -304,6 +308,7 @@ export const useUI = create((set, get) => ({
     const elapsed = Math.max(1, Math.min(wk.total + (wk.overtime ? MAX_WORK_OVERTIME_SEC : 0), Math.round((Date.now() - startedAt) / 1000)))
     const done = workDone
     vibrate(30)
+    if (!MOBILE) cancelPushRestTimer()   // R+ fork: see startWork
     get().stopWork()
     if (done) done(elapsed)
   },
@@ -318,6 +323,7 @@ export const useUI = create((set, get) => ({
     if (!wk) { get().stopWork(); return }
     const elapsed = wk.total - wk.left
     const done = workDone
+    if (!MOBILE) cancelPushRestTimer()   // R+ fork: see startWork
     get().stopWork()
     // Under two seconds there is nothing to keep: that is a play button tapped by accident, or
     // tapped and thought better of, and rounding it up to one second the way an early finish does
