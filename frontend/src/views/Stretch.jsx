@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
 import { primeBell, ringBell } from '../lib/bell.js'
+import { beep } from '../lib/sound.js'
 import { api } from '../lib/api.js'
 import { deviceId } from '../lib/push.js'
 
@@ -62,11 +63,15 @@ function audio() {
 }
 function speak(text) {
   try {
-    if (!window.speechSynthesis) return
-    window.speechSynthesis.cancel()
+    const synth = window.speechSynthesis
+    if (!synth) return
     const u = new SpeechSynthesisUtterance(text)
     if (/[\u4e00-\u9fff]/.test(text)) u.lang = 'zh-CN'   // Chinese step names need a Chinese voice
-    window.speechSynthesis.speak(u)
+    synth.resume()   // iOS can leave synthesis paused after the page was in the background
+    // WebKit can swallow an utterance spoken in the same tick as cancel(): cancel only what is
+    // still talking, and give it a moment before the new one.
+    if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(() => synth.speak(u), 80) }
+    else synth.speak(u)
   } catch { /* no speech */ }
 }
 
@@ -102,7 +107,7 @@ export default function Stretch() {
     const id = setInterval(() => {
       const t = Date.now(); setNow(t)
       const left = Math.ceil((end - t) / 1000)
-      if (left >= 1 && left <= 3 && ticked.current !== left) { ticked.current = left; audio(); speak(String(left)) }
+      if (left >= 1 && left <= 3 && ticked.current !== left) { ticked.current = left; audio(); beep(true, 660, 0.12); speak(String(left)) }   // the tick is heard even when speech drops out
       if (t >= end && !advancing) {
         advancing = true; clearInterval(id)
         ringBell()
